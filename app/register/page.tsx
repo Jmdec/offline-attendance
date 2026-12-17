@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, ScanFace, Trash2 } from "lucide-react";
 import PinGate from "@/components/PinGate";
 import FaceCamera from "@/components/FaceCamera";
 import type { FaceSample } from "@/lib/types";
@@ -95,103 +96,110 @@ function Register() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-sm space-y-4 p-6">
-      <h1 className="text-xl font-bold">Register Employee</h1>
+    <main className="flex min-h-dvh items-start justify-center bg-gradient-to-br from-blue-600 to-purple-600 p-4">
+      <div className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 text-slate-900 shadow-xl">
+        <h1 className="text-xl font-bold">Register Employee</h1>
 
-      {!capturing ? (
-        <>
-          <input
-            value={code}
-            onChange={(e) => setCode(formatId(e.target.value))}
-            placeholder="ID number (e.g. 25-007)"
-            inputMode="numeric"
-            maxLength={6}
-            className="w-full rounded border p-3"
-          />
-          {code && !ID_RE.test(code) && (
-            <p className="text-left text-xs text-orange-600">
-              Format: 2-digit year, dash, 3 digits (e.g. 25-007).
-            </p>
-          )}
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Full name"
-            className="w-full rounded border p-3"
-          />
-          <button
-            disabled={!ID_RE.test(code) || !name.trim()}
-            onClick={() => {
-              const used = list.find((e) => e.id === code);
-              if (
-                used &&
-                !confirm(
-                  `ID ${code} is already ${used.full_name}. Replace this employee?`,
+        {!capturing ? (
+          <>
+            <input
+              value={code}
+              onChange={(e) => setCode(formatId(e.target.value))}
+              placeholder="ID number (e.g. 25-007)"
+              inputMode="numeric"
+              maxLength={6}
+              className="w-full rounded-xl border border-slate-300 p-4 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
+            />
+            {code && !ID_RE.test(code) && (
+              <p className="text-left text-xs text-orange-600">
+                Format: 2-digit year, dash, 3 digits (e.g. 25-007).
+              </p>
+            )}
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Full name"
+              className="w-full rounded-xl border border-slate-300 p-4 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
+            />
+            <button
+              disabled={!ID_RE.test(code) || !name.trim()}
+              onClick={() => {
+                const used = list.find((e) => e.id === code);
+                if (
+                  used &&
+                  !confirm(
+                    `ID ${code} is already ${used.full_name}. Replace this employee?`,
+                  )
                 )
-              )
-                return;
-              setMsg(null);
-              setCapturing(true);
-            }}
-            className="w-full rounded-xl bg-blue-600 py-3 font-semibold text-white disabled:opacity-40"
-          >
-            Scan Face
-          </button>
-        </>
-      ) : (
-        <>
-          <FaceCamera onComplete={onComplete} count={SAMPLES} />
-          <button
-            onClick={() => setCapturing(false)}
-            className="text-sm text-slate-500 underline"
-          >
-            Cancel
-          </button>
-        </>
-      )}
+                  return;
+                setMsg(null);
+                setCapturing(true);
+              }}
+              className="w-full flex items-center justify-center gap-2 rounded-xl py-4 font-semibold transition active:scale-95 bg-blue-600 text-white shadow-lg hover:bg-blue-700 disabled:opacity-40"
+            >
+              <ScanFace className="h-5 w-5" /> Scan Face
+            </button>
+          </>
+        ) : (
+          <>
+            <FaceCamera onComplete={onComplete} count={SAMPLES} />
+            <button
+              onClick={() => setCapturing(false)}
+              className="w-full flex items-center justify-center gap-2 rounded-xl py-4 font-semibold transition active:scale-95 border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+          </>
+        )}
 
-      {msg && (
-        <p className={`text-sm ${msg.ok ? "text-green-700" : "text-red-600"}`}>
-          {msg.text}
-        </p>
-      )}
+        {msg && (
+          <p
+            className={`text-sm ${msg.ok ? "text-green-700" : "text-red-600"}`}
+          >
+            {msg.text}
+          </p>
+        )}
 
-      <div className="pt-2">
-        <h2 className="mb-2 text-sm font-semibold">
-          Registered ({list.length})
-        </h2>
-        <ul className="divide-y rounded border text-sm">
-          {list.map((e) => (
-            <li key={e.id} className="flex items-center justify-between p-2">
-              <span>
-                {e.full_name}{" "}
-                <span className="text-slate-400">({e.employee_code})</span>
-              </span>
-              <button
-                onClick={async () => {
-                  if (confirm(`Remove ${e.full_name}?`)) {
-                    await removeEmployee(e.id);
-                    refresh();
-                  }
-                }}
-                className="text-red-600 underline"
+        <div className="pt-2">
+          <h2 className="mb-2 text-sm font-semibold">
+            Registered ({list.length})
+          </h2>
+          <ul className="divide-y rounded-xl border text-sm">
+            {list.map((e) => (
+              <li
+                key={e.id}
+                className="flex items-center justify-between gap-2 p-3"
               >
-                Remove
-              </button>
-            </li>
-          ))}
-          {list.length === 0 && (
-            <li className="p-2 text-slate-400">No one yet.</li>
-          )}
-        </ul>
-      </div>
+                <span>
+                  {e.full_name}{" "}
+                  <span className="text-slate-400">({e.employee_code})</span>
+                </span>
+                <button
+                  onClick={async () => {
+                    if (confirm(`Remove ${e.full_name}?`)) {
+                      await removeEmployee(e.id);
+                      refresh();
+                    }
+                  }}
+                  className="flex shrink-0 items-center gap-1 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-600 transition hover:bg-red-100 active:scale-95"
+                >
+                  <Trash2 className="h-4 w-4" /> Remove
+                </button>
+              </li>
+            ))}
+            {list.length === 0 && (
+              <li className="p-2 text-slate-400">No one yet.</li>
+            )}
+          </ul>
+        </div>
 
-      <a
-        href="/"
-        className="block text-center text-sm text-slate-500 underline"
-      >
-        Back to Attendance
-      </a>
+        <a
+          href="/"
+          className="flex items-center justify-center gap-2 rounded-xl py-4 font-semibold transition active:scale-95 border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-100"
+        >
+          <ArrowLeft className="h-5 w-5" /> Back to Attendance
+        </a>
+      </div>
     </main>
   );
 }

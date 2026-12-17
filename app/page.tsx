@@ -8,6 +8,8 @@ import {
   Loader,
   LogIn,
   LogOut,
+  Download,
+  UserPlus,
   XCircle,
 } from "lucide-react";
 import FaceCamera from "@/components/FaceCamera";
@@ -119,17 +121,23 @@ export default function AttendancePage() {
             <Clock />
             <button
               onClick={() => setStep({ name: "camera" })}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-4 font-semibold text-white"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-5 text-lg font-semibold text-white shadow-lg transition hover:bg-blue-700 active:scale-95"
             >
               <Camera className="h-5 w-5" /> Scan Face
             </button>
             <InstallButton />
-            <div className="flex justify-center gap-4 text-xs text-slate-400">
-              <a href="/register" className="underline">
-                Register
+            <div className="grid grid-cols-2 gap-3">
+              <a
+                href="/register"
+                className="flex items-center justify-center gap-2 rounded-xl py-4 font-semibold transition active:scale-95 border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-100"
+              >
+                <UserPlus className="h-5 w-5" /> Register
               </a>
-              <a href="/export" className="underline">
-                Export
+              <a
+                href="/export"
+                className="flex items-center justify-center gap-2 rounded-xl py-4 font-semibold transition active:scale-95 border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-100"
+              >
+                <Download className="h-5 w-5" /> Export
               </a>
             </div>
           </>
@@ -147,7 +155,7 @@ export default function AttendancePage() {
             <FaceCamera onComplete={handleFace} count={1} />
             <button
               onClick={reset}
-              className="text-sm text-slate-500 underline"
+              className="w-full rounded-xl border border-slate-300 py-3 font-medium text-slate-600 transition hover:bg-slate-100 active:scale-95"
             >
               Cancel
             </button>
@@ -188,7 +196,7 @@ export default function AttendancePage() {
             )}
             <button
               onClick={reset}
-              className="text-sm text-slate-500 underline"
+              className="w-full rounded-xl border border-slate-300 py-3 font-medium text-slate-600 transition hover:bg-slate-100 active:scale-95"
             >
               {step.scan.action === "done" ? "Close" : "This isn't me / Cancel"}
             </button>
