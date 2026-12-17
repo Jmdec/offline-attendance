@@ -93,7 +93,7 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
         let owner: Float32Array | undefined; // mukhang nagsimula ng check
         let side: "LEFT" | "RIGHT" = "LEFT";
         let openSamples: number[] = []; // sukat ng bukas na mata
-        let closed = false;
+        let closedFrames = 0;
         let steady = 0;
         let misses = 0;
         let startedAt = 0;
@@ -105,7 +105,7 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
           owner = undefined;
           side = Math.random() < 0.5 ? "LEFT" : "RIGHT";
           openSamples = [];
-          closed = false;
+          closedFrames = 0;
           steady = 0;
           misses = 0;
           startedAt = Date.now();
@@ -169,13 +169,19 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
               return setStatus("Keep your eyes open...");
             }
             const base = [...openSamples].sort((a, b) => a - b)[4];
-            if (eyes < base * 0.72) closed = true;
-            else if (closed && eyes > base * 0.9) phase = "capture";
-            if (phase === "capture") lastTaken = Date.now(); // ipakita muna ang mensahe
+            // 2 sunod na frame na nakapikit, tapos dumilat ulit
+            const open = eyes / base;
+            if (open < 0.82) closedFrames++;
+            else if (closedFrames >= 2 && open > 0.9) {
+              phase = "capture";
+              lastTaken = Date.now(); // ipakita muna ang mensahe
+            } else if (closedFrames < 2) closedFrames = 0;
             setStatus(
               phase === "capture"
                 ? "Blink detected! Hold still..."
-                : "Now BLINK your eyes.",
+                : closedFrames >= 2
+                  ? "Good, now open your eyes."
+                  : `CLOSE your eyes for 1 second. (eyes: ${Math.round(open * 100)}%)`,
             );
           } else {
             if (!front || Date.now() - lastTaken < 600) return;
