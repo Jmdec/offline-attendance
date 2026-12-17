@@ -2,13 +2,11 @@
 "use client";
 import { useEffect } from "react";
 
+// Ang service worker ay ni-re-register na ng SerwistProvider sa layout.
+// Dito, hinihingi lang natin sa browser na huwag burahin ang data (IndexedDB).
 export default function PWASetup() {
   useEffect(() => {
-    // Huwag burahin ng browser ang data
     navigator.storage?.persist?.();
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
-      navigator.serviceWorker.register("/sw.js");
-    }
   }, []);
   return null;
 }

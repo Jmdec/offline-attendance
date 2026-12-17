@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import FaceCamera from "@/components/FaceCamera";
+import InstallButton from "@/components/InstallButton";
 import { fmtMins, fmtTime, type FaceSample } from "@/lib/types";
 import {
   recognize,
@@ -109,7 +110,7 @@ export default function AttendancePage() {
     <main className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-blue-600 to-purple-600 p-4">
       <div className="w-full max-w-sm space-y-5 rounded-2xl bg-white p-6 text-center text-slate-900 shadow-xl">
         <div>
-          <h1 className="text-2xl font-bold">Employee Attendance</h1>
+          <h1 className="text-2xl font-bold">Infinitech Attendance</h1>
           <p className="text-sm text-slate-500">8:00 AM – 5:00 PM</p>
         </div>
 
@@ -122,6 +123,7 @@ export default function AttendancePage() {
             >
               <Camera className="h-5 w-5" /> Scan Face
             </button>
+            <InstallButton />
             <div className="flex justify-center gap-4 text-xs text-slate-400">
               <a href="/register" className="underline">
                 Register

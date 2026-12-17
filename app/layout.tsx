@@ -1,6 +1,8 @@
+// app/layout.tsx
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { SerwistProvider } from "@serwist/next/react";
 import PWASetup from "@/components/PWASetup";
 
 const geistSans = Geist({
@@ -14,23 +16,32 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Attendance Kiosk",
+  title: "Infinitech Attendance",
   description: "Offline face attendance",
-  applicationName: "Attendance Kiosk",
+  applicationName: "Infinitech Attendance",
 };
 
 export const viewport: Viewport = {
   themeColor: "#2563eb",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        {children}
+        <SerwistProvider
+          swUrl="/sw.js"
+          disable={process.env.NODE_ENV === "development"}
+        >
+          {children}
+        </SerwistProvider>
         <PWASetup />
       </body>
     </html>
