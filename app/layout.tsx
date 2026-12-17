@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SerwistProvider } from "@serwist/next/react";
 import PWASetup from "@/components/PWASetup";
+import IdleScreen from "@/components/IdleScreen";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -43,6 +44,7 @@ export default function RootLayout({
           {children}
         </SerwistProvider>
         <PWASetup />
+        <IdleScreen />
       </body>
     </html>
   );
