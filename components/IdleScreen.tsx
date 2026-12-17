@@ -6,7 +6,17 @@ const IDLE_MS = 30_000; // 30 seconds
 
 export default function IdleScreen() {
   const [idle, setIdle] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [now, setNow] = useState(new Date());
+
+  // isang dampi lang, gising na
+  const wake = () => {
+    setClosing(true); // mawawala agad sa paningin
+    setTimeout(() => {
+      setIdle(false);
+      setClosing(false);
+    }, 400); // para hindi tumagos ang tap sa button sa likod
+  };
 
   // detect kung walang gumagamit
   useEffect(() => {
@@ -41,8 +51,11 @@ export default function IdleScreen() {
   return (
     <button
       autoFocus
-      onClick={() => setIdle(false)}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 text-white"
+      onPointerDown={wake}
+      onKeyDown={wake}
+      className={`fixed inset-0 z-50 flex touch-manipulation select-none items-center justify-center bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 text-white ${
+        closing ? "opacity-0" : ""
+      }`}
     >
       <style>{`
         @keyframes drift { 0%,100% { transform: translateY(-12px) } 50% { transform: translateY(12px) } }
