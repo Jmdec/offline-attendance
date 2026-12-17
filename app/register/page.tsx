@@ -15,15 +15,15 @@ import {
 } from "@/lib/localDb";
 
 const SAMPLES = 4;
-const ID_RE = /^\d{2}-\d{3}$/; // hal. 25-007 (taon-numero)
+const ID_RE = /^\d{2}-\d{4}$/; // hal. 25-0007 (taon-numero)
 
-// "25007" -> "25-007"
+// "250007" -> "25-0007"
 const formatId = (v: string) => {
-  const d = v.replace(/\D/g, "").slice(0, 5);
+  const d = v.replace(/\D/g, "").slice(0, 6);
   return d.length > 2 ? `${d.slice(0, 2)}-${d.slice(2)}` : d;
 };
 
-// Susunod na ID: YY-001, YY-002... (YY = taon ngayon)
+// Susunod na ID: YY-0001, YY-0002... (YY = taon ngayon)
 const nextId = (list: { employee_code: string }[]) => {
   const yy = String(new Date().getFullYear()).slice(-2);
   const max = list
@@ -32,7 +32,7 @@ const nextId = (list: { employee_code: string }[]) => {
       (m, e) => Math.max(m, parseInt(e.employee_code.slice(3), 10) || 0),
       0,
     );
-  return `${yy}-${String(max + 1).padStart(3, "0")}`;
+  return `${yy}-${String(max + 1).padStart(4, "0")}`;
 };
 
 function Register() {
@@ -105,14 +105,14 @@ function Register() {
             <input
               value={code}
               onChange={(e) => setCode(formatId(e.target.value))}
-              placeholder="ID number (e.g. 25-007)"
+              placeholder="ID number (e.g. 25-0007)"
               inputMode="numeric"
-              maxLength={6}
+              maxLength={7}
               className="w-full rounded-xl border border-slate-300 p-4 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
             />
             {code && !ID_RE.test(code) && (
               <p className="text-left text-xs text-orange-600">
-                Format: 2-digit year, dash, 3 digits (e.g. 25-007).
+                Format: 2-digit year, dash, 4 digits (e.g. 25-0007).
               </p>
             )}
             <input
