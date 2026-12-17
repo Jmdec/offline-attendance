@@ -13,7 +13,25 @@ type Phase = "front" | "turn" | "return" | "blink" | "capture";
 type Point = { x: number; y: number };
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-const avgX = (p: Point[]) => p.reduce((s, q) => s + q.x, 0) / p.length;
+const center = (p: Point[]) => ({
+  x: p.reduce((s, q) => s + q.x, 0) / p.length,
+  y: p.reduce((s, q) => s + q.y, 0) / p.length,
+});
+
+// posisyon ng ilong kumpara sa mata at bibig: ~0.5 kapag diretso.
+// Hindi ito nagbabago kahit itagilid, igalaw o ikiling ang flat na picture.
+const headTurn = (l: Point, r: Point, mouth: Point, nose: Point) => {
+  const ux = r.x - l.x,
+    uy = r.y - l.y;
+  const vx = mouth.x - l.x,
+    vy = mouth.y - l.y;
+  const nx = nose.x - l.x,
+    ny = nose.y - l.y;
+  const det = ux * vy - uy * vx;
+  const a = (nx * vy - ny * vx) / det;
+  const b = (ux * ny - uy * nx) / det;
+  return a + b / 2;
+};
 
 // gaano kabukas ang mata (bumababa kapag nakapikit)
 const eyeOpen = (e: Point[]) =>
@@ -117,9 +135,13 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
           const marks = faces[0].landmarks;
           const left = marks.getLeftEye();
           const right = marks.getRightEye();
-          // posisyon ng ilong sa pagitan ng mga mata: ~0.5 kapag diretso
-          const turn =
-            (marks.getNose()[3].x - avgX(left)) / (avgX(right) - avgX(left));
+          const mouth = marks.getMouth();
+          const turn = headTurn(
+            center(left),
+            center(right),
+            center([mouth[0], mouth[6]]),
+            marks.getNose()[3],
+          );
           const front = turn > 0.4 && turn < 0.6;
           const eyes = (eyeOpen(left) + eyeOpen(right)) / 2;
 
@@ -132,7 +154,7 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
             phase = "turn";
             steady = 0;
           } else if (phase === "turn") {
-            const turned = side === "LEFT" ? turn > 0.66 : turn < 0.34;
+            const turned = side === "LEFT" ? turn > 0.65 : turn < 0.35;
             steady = turned ? steady + 1 : 0;
             if (steady >= 2) phase = "return";
             else setStatus(`Turn your head to YOUR ${side}.`);
