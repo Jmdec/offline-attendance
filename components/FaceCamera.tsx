@@ -33,9 +33,24 @@ const headTurn = (l: Point, r: Point, mouth: Point, nose: Point) => {
   return a + b / 2;
 };
 
-// gaano kabukas ang mata (bumababa kapag nakapikit)
-const eyeOpen = (e: Point[]) =>
-  (dist(e[1], e[5]) + dist(e[2], e[4])) / (2 * dist(e[0], e[3]));
+// MediaPipe: detector para sa pagkurap (isang beses lang i-load)
+const createBlinkDetector = async () => {
+  const { FilesetResolver, FaceLandmarker } =
+    await import("@mediapipe/tasks-vision");
+  const files = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
+  return FaceLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: "/mediapipe/face_landmarker.task" },
+    runningMode: "VIDEO",
+    numFaces: 1,
+    outputFaceBlendshapes: true,
+  });
+};
+let blinkDetector: ReturnType<typeof createBlinkDetector> | undefined;
+const loadBlinkDetector = () =>
+  (blinkDetector ??= createBlinkDetector().catch((e) => {
+    blinkDetector = undefined; // para puwedeng subukan ulit
+    throw e;
+  }));
 
 export default function FaceCamera({ onComplete, count = 1 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -60,6 +75,7 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
           faceapi.nets.faceLandmark68Net.loadFromUri("/models"),
           faceapi.nets.faceRecognitionNet.loadFromUri("/models"),
         ]);
+        const blink = await loadBlinkDetector();
         if (cancelled) return;
 
         setStatus("Starting camera...");
@@ -92,8 +108,8 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
         let phase: Phase = "front";
         let owner: Float32Array | undefined; // mukhang nagsimula ng check
         let side: "LEFT" | "RIGHT" = "LEFT";
-        let openSamples: number[] = []; // sukat ng bukas na mata
-        let closedFrames = 0;
+        let sawOpen = false;
+        let sawClosed = false;
         let steady = 0;
         let misses = 0;
         let startedAt = 0;
@@ -104,8 +120,8 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
           phase = "front";
           owner = undefined;
           side = Math.random() < 0.5 ? "LEFT" : "RIGHT";
-          openSamples = [];
-          closedFrames = 0;
+          sawOpen = false;
+          sawClosed = false;
           steady = 0;
           misses = 0;
           startedAt = Date.now();
@@ -114,7 +130,38 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
         };
         restart("Look straight at the camera.");
 
+        const checkBlink = () => {
+          if (Date.now() - startedAt > 30_000) {
+            return restart("Let's try again. Look straight at the camera.");
+          }
+          const shapes = blink.detectForVideo(video, performance.now())
+            .faceBlendshapes?.[0]?.categories;
+          if (!shapes) {
+            if (++misses >= 4) restart("No face found. Look at the camera.");
+            return;
+          }
+          misses = 0;
+          const score = (name: string) =>
+            shapes.find((c) => c.categoryName === name)?.score ?? 0;
+          const l = score("eyeBlinkLeft");
+          const r = score("eyeBlinkRight");
+          // dilat -> pikit -> dilat
+          if (Math.max(l, r) < 0.3) {
+            if (sawClosed) {
+              phase = "capture";
+              lastTaken = Date.now();
+              return setStatus("Verified! Hold still...");
+            }
+            sawOpen = true;
+          } else if (sawOpen && Math.min(l, r) > 0.45) {
+            sawClosed = true;
+          }
+          setStatus("Now BLINK your eyes.");
+        };
+
         const step = async () => {
+          if (phase === "blink") return checkBlink();
+
           const faces = await faceapi
             .detectAllFaces(video, fast)
             .withFaceLandmarks();
@@ -128,7 +175,7 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
           }
           misses = 0;
 
-          if (phase !== "capture" && Date.now() - startedAt > 20_000) {
+          if (phase !== "capture" && Date.now() - startedAt > 30_000) {
             return restart("Let's try again. Look straight at the camera.");
           }
 
@@ -143,7 +190,6 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
             marks.getNose()[3],
           );
           const front = turn > 0.4 && turn < 0.6;
-          const eyes = (eyeOpen(left) + eyeOpen(right)) / 2;
 
           if (phase === "front") {
             steady = front ? steady + 1 : 0;
@@ -154,35 +200,13 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
             phase = "turn";
             steady = 0;
           } else if (phase === "turn") {
-            const turned = side === "LEFT" ? turn > 0.65 : turn < 0.35;
+            const turned = side === "LEFT" ? turn > 0.64 : turn < 0.36;
             steady = turned ? steady + 1 : 0;
             if (steady >= 2) phase = "return";
             else setStatus(`Turn your head to YOUR ${side}.`);
           } else if (phase === "return") {
-            if (front) phase = "blink";
-            else setStatus("Good! Now look straight again.");
-          } else if (phase === "blink") {
-            if (!front) return setStatus("Look straight, then blink.");
-            // sukatin muna ang bukas na mata bago magpakurap
-            if (openSamples.length < 8) {
-              openSamples.push(eyes);
-              return setStatus("Keep your eyes open...");
-            }
-            const base = [...openSamples].sort((a, b) => a - b)[4];
-            // 2 sunod na frame na nakapikit, tapos dumilat ulit
-            const open = eyes / base;
-            if (open < 0.82) closedFrames++;
-            else if (closedFrames >= 2 && open > 0.9) {
-              phase = "capture";
-              lastTaken = Date.now(); // ipakita muna ang mensahe
-            } else if (closedFrames < 2) closedFrames = 0;
-            setStatus(
-              phase === "capture"
-                ? "Blink detected! Hold still..."
-                : closedFrames >= 2
-                  ? "Good, now open your eyes."
-                  : `CLOSE your eyes for 1 second. (eyes: ${Math.round(open * 100)}%)`,
-            );
+            if (!front) return setStatus("Good! Now look straight again.");
+            phase = "blink";
           } else {
             if (!front || Date.now() - lastTaken < 600) return;
             const r = await describe();
@@ -209,7 +233,7 @@ export default function FaceCamera({ onComplete, count = 1 }: Props) {
             doneRef.current(samples);
             return;
           }
-          timer = setTimeout(loop, 40); // mabilis para mahuli ang pagkurap
+          timer = setTimeout(loop, 60);
         };
         loop();
       } catch (e) {

@@ -25,5 +25,5 @@ export default serwist({
     { url: "/icons/maskable.png", revision: MODELS_REV },
   ],
   // Kasama ang malaking model file (6 MB) sa cache
-  maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+  maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
 });
