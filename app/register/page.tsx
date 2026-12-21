@@ -2,7 +2,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ScanFace, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  CloudDownload,
+  ScanFace,
+  Search,
+  Trash2,
+} from "lucide-react";
 import PinGate from "@/components/PinGate";
 import FaceCamera from "@/components/FaceCamera";
 import type { FaceSample } from "@/lib/types";
@@ -16,6 +22,13 @@ import {
 
 const SAMPLES = 4;
 const ID_RE = /^\d{2}-\d{4}$/; // hal. 25-0007 (taon-numero)
+
+// ── Online masterfile (Active employees only) ──
+// Dumadaan sa /api/masterfile ng app na ito (server-side, gamit ang
+// ATTENDANCE_SYNC_KEY), kaya walang key sa browser.
+const CACHE_KEY = "masterfile_active_cache"; // para gumana pa rin offline
+
+type MasterEmployee = { id_number: string; full_name: string };
 
 // "250007" -> "25-0007"
 const formatId = (v: string) => {
@@ -42,6 +55,11 @@ function Register() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [list, setList] = useState<LocalEmployee[]>([]);
 
+  // Masterfile (online) pool
+  const [pool, setPool] = useState<MasterEmployee[]>([]);
+  const [fetching, setFetching] = useState(false);
+  const [query, setQuery] = useState("");
+
   const refresh = useCallback(async () => setList(await listEmployees()), []);
   useEffect(() => {
     refresh();
@@ -57,6 +75,64 @@ function Register() {
       });
     }
   }, [prefilled, list.length]);
+
+  // I-load ang huling na-fetch na masterfile (offline-friendly)
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) setPool(JSON.parse(cached));
+    } catch {
+      /* walang cache, ayos lang */
+    }
+  }, []);
+
+  const fetchMasterfile = async () => {
+    setFetching(true);
+    setMsg(null);
+    try {
+      // Ang server na ang nagfi-filter: Active lang, ID + pangalan lang
+      const res = await fetch("/api/masterfile", { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+      if (!res.ok)
+        throw new Error(json?.message ?? `Server returned ${res.status}`);
+
+      const active: MasterEmployee[] = (json?.data ?? [])
+        .filter((e: any) => e.id_number && e.full_name)
+        .map((e: any) => ({
+          id_number: String(e.id_number).trim(),
+          full_name: String(e.full_name).trim(),
+        }));
+
+      setPool(active);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(active));
+      setMsg({ ok: true, text: `${active.length} active employees fetched.` });
+    } catch (e) {
+      setMsg({
+        ok: false,
+        text:
+          e instanceof Error
+            ? `Fetch failed: ${e.message}`
+            : "Fetch failed. Check your connection.",
+      });
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  // Active sa masterfile na wala pa sa local face DB, naka-filter sa search
+  const available = pool.filter(
+    (p) =>
+      !list.some((l) => l.id === p.id_number) &&
+      `${p.id_number} ${p.full_name}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+
+  const pick = (p: MasterEmployee) => {
+    setCode(p.id_number);
+    setName(p.full_name);
+    setMsg(null);
+  };
 
   const onComplete = async (samples: FaceSample[]) => {
     setCapturing(false);
@@ -102,6 +178,69 @@ function Register() {
 
         {!capturing ? (
           <>
+            {/* ── Fetch Active employees from online masterfile ── */}
+            <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+              <button
+                type="button"
+                onClick={fetchMasterfile}
+                disabled={fetching}
+                className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition active:scale-95 border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+              >
+                <CloudDownload className="h-4 w-4" />
+                {fetching ? "Fetching..." : "Fetch Active from Masterfile"}
+              </button>
+
+              {pool.length > 0 ? (
+                <>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search name or ID"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
+                    />
+                  </div>
+
+                  <p className="text-xs text-slate-500">
+                    {available.length} active not yet registered here
+                  </p>
+
+                  <ul className="max-h-48 divide-y overflow-y-auto rounded-xl border text-sm">
+                    {available.map((p) => (
+                      <li key={p.id_number}>
+                        <button
+                          type="button"
+                          onClick={() => pick(p)}
+                          className={`flex w-full items-center justify-between gap-2 p-3 text-left transition hover:bg-blue-50 ${
+                            code === p.id_number ? "bg-blue-50" : ""
+                          }`}
+                        >
+                          <span className="min-w-0 truncate">
+                            {p.full_name}
+                          </span>
+                          <span className="shrink-0 font-mono text-xs text-slate-400">
+                            {p.id_number}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                    {available.length === 0 && (
+                      <li className="p-3 text-slate-400">
+                        {query.trim()
+                          ? "No match."
+                          : "Everyone active is already registered."}
+                      </li>
+                    )}
+                  </ul>
+                </>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Not fetched yet. Connect to the internet and tap the button.
+                </p>
+              )}
+            </div>
+
             <input
               value={code}
               onChange={(e) => setCode(formatId(e.target.value))}
