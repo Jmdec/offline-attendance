@@ -15,6 +15,7 @@ import {
   backupJSON,
   exportCSV,
   exportTXT,
+  exportToDatabase,
   getRows,
   restoreJSON,
 } from "@/lib/export";
@@ -28,10 +29,24 @@ function ExportPanel() {
   const [to, setTo] = useState(localDate(today));
   const [rows, setRows] = useState<LocalRecord[]>([]);
   const [msg, setMsg] = useState("");
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     getRows(from, to).then(setRows);
   }, [from, to]);
+
+  const syncNow = async () => {
+    setSyncing(true);
+    setMsg("Saving to database...");
+    try {
+      const n = await exportToDatabase(from, to);
+      setMsg(`Saved to database (${n} records).`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Export failed.");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <main className="flex min-h-dvh items-start justify-center bg-gradient-to-br from-blue-600 to-purple-600 p-4">
@@ -58,6 +73,15 @@ function ExportPanel() {
             />
           </label>
         </div>
+
+        <button
+          disabled={syncing}
+          onClick={syncNow}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-4 font-semibold text-white shadow-sm transition hover:bg-purple-700 active:scale-95 disabled:opacity-60"
+        >
+          <Database className="h-5 w-5" />
+          {syncing ? "Saving..." : "Export to Database (Infinitech)"}
+        </button>
 
         <div className="grid grid-cols-2 gap-3">
           <button

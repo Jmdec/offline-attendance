@@ -10,6 +10,15 @@ const hhmm = (iso: string | null) =>
       })
     : "";
 
+// ISO string -> "HH:mm:ss" sa LOCAL time ng device (PH)
+const toHMS = (iso: string | null) => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
 const download = (content: string, filename: string, type: string) => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([content], { type }));
@@ -80,6 +89,39 @@ export async function exportTXT(from: string, to: string) {
     "text/plain;charset=utf-8",
   );
   return data.length;
+}
+
+// Export to Database: ipapasok ang records sa Infinitech via /api/sync
+export async function exportToDatabase(from: string, to: string) {
+  if (!navigator.onLine) {
+    throw new Error("No internet. Connect first, then export again.");
+  }
+
+  const rows = await getRows(from, to);
+  const records = rows
+    .map((r) => ({
+      employee_number: r.employee_code, // dapat "25-0057"
+      date: r.date,
+      time_in: toHMS(r.time_in),
+      time_out: toHMS(r.time_out),
+    }))
+    .filter((r) => r.time_in || r.time_out);
+
+  if (!records.length) return 0;
+
+  // hatiin para hindi lumampas sa max:2000 ng backend
+  for (let i = 0; i < records.length; i += 500) {
+    const res = await fetch("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ records: records.slice(i, i + 500) }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Sync failed (${res.status}) ${text.slice(0, 120)}`);
+    }
+  }
+  return records.length;
 }
 
 // Full backup: empleyado + face data + records
