@@ -19,6 +19,8 @@ import {
   recognize,
   nextAction,
   punch as savePunch,
+  localDate,
+  mergeRemoteRecords,
   type LocalEmployee,
   type LocalRecord,
 } from "@/lib/localDb";
@@ -66,6 +68,24 @@ function Clock() {
   );
 }
 
+// Kunin muna ang attendance ngayong araw mula database, para alam kung nag-time
+// in na sa ibang device. Kapag offline o pumalya, local data ang gagamitin.
+async function pullToday() {
+  if (!navigator.onLine) return;
+  try {
+    const today = localDate();
+    const res = await fetch(`/api/db-records?from=${today}&to=${today}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return;
+    const json = await res.json();
+    await mergeRemoteRecords(json?.data ?? []);
+  } catch {
+    // tuloy lang ang attendance kahit walang server
+  }
+}
+
 export default function AttendancePage() {
   const [step, setStep] = useState<Step>({ name: "start" });
 
@@ -82,6 +102,7 @@ export default function AttendancePage() {
     setStep({ name: "loading", text: "Recognizing face..." });
     try {
       const employee = await recognize(face.descriptor);
+      await pullToday();
       const action = await nextAction(employee.id);
       setStep({ name: "confirm", scan: { employee, action } });
     } catch (e) {
