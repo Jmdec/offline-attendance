@@ -60,6 +60,9 @@ export const MATCH_THRESHOLD = 0.5;
 // Oras ng pasok
 const WORK_START_MINUTES = 8 * 60; // 8:00 AM
 
+// Pareho sa Laravel: "250057" -> "25-0057"
+const normCode = (v: string) => v.trim().replace(/^(\d{2})(\d{4})$/, "$1-$2");
+
 // ---------- Recognize ----------
 export async function recognize(descriptor: number[]) {
   const employees = await (await db()).getAll("employees");
@@ -78,8 +81,18 @@ export async function recognize(descriptor: number[]) {
 }
 
 // ---------- Punch ----------
+// Hanapin ang record ngayong araw gamit ang ID number (hindi ang internal id),
+// para makita rin ang galing sa database. Pinakamaagang time in ang kinukuha.
+async function findRecord(code: string, date: string) {
+  const list = await (await db()).getAllFromIndex("records", "by-date", date);
+  return list
+    .filter((r) => normCode(r.employee_code) === normCode(code))
+    .sort((a, b) => (a.time_in ?? "~").localeCompare(b.time_in ?? "~"))[0];
+}
+
 export async function nextAction(employeeId: string) {
-  const rec = await (await db()).get("records", `${employeeId}_${localDate()}`);
+  const emp = await (await db()).get("employees", employeeId);
+  const rec = emp && (await findRecord(emp.employee_code, localDate()));
   if (!rec) return "time_in" as const;
   if (!rec.time_out) return "time_out" as const;
   return "done" as const;
@@ -89,7 +102,7 @@ export async function punch(emp: LocalEmployee): Promise<LocalRecord> {
   const d = await db();
   const now = new Date();
   const id = `${emp.id}_${localDate(now)}`;
-  const existing = await d.get("records", id);
+  const existing = await findRecord(emp.employee_code, localDate(now));
 
   if (!existing) {
     const mins = now.getHours() * 60 + now.getMinutes() - WORK_START_MINUTES;
@@ -132,9 +145,6 @@ const toISO = (date: string, v?: string | null) => {
   const t = new Date(full);
   return Number.isNaN(t.getTime()) ? null : t.toISOString();
 };
-
-// Pareho sa Laravel: "250057" -> "25-0057"
-const normCode = (v: string) => v.trim().replace(/^(\d{2})(\d{4})$/, "$1-$2");
 
 const lateFrom = (iso: string | null) => {
   if (!iso) return 0;

@@ -39,6 +39,31 @@ function ExportPanel() {
   const [msg, setMsg] = useState("");
   const [syncing, setSyncing] = useState(false);
 
+  // Filter at pagination: pang-view lang, hindi apektado ang export at delete
+  const PAGE_SIZE = 10;
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<"all" | "late" | "no_out">("all");
+  const [page, setPage] = useState(1);
+
+  const term = search.trim().toLowerCase();
+  const filtered = rows.filter(
+    (r) =>
+      (!term ||
+        r.full_name.toLowerCase().includes(term) ||
+        r.employee_code.toLowerCase().includes(term)) &&
+      (status === "all" ||
+        (status === "late" ? r.late_minutes > 0 : !r.time_out)),
+  );
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  // Pinakabago muna
+  const visible = [...filtered]
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) || a.full_name.localeCompare(b.full_name),
+    )
+    .slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+
   useEffect(() => {
     getRows(from, to).then(setRows);
   }, [from, to]);
@@ -226,15 +251,54 @@ function ExportPanel() {
 
         {msg && <p className="text-sm text-green-700">{msg}</p>}
 
-        {rows.length === 0 ? (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search name or ID number"
+            aria-label="Search name or ID number"
+            className="w-full min-w-0 rounded-xl border border-slate-300 p-3 text-sm sm:flex-1"
+          />
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as "all" | "late" | "no_out");
+              setPage(1);
+            }}
+            aria-label="Filter by status"
+            className="rounded-xl border border-slate-300 bg-white p-3 text-sm"
+          >
+            <option value="all">All</option>
+            <option value="late">Late only</option>
+            <option value="no_out">No time out</option>
+          </select>
+          <button
+            onClick={() => {
+              setFrom(localDate());
+              setTo(localDate());
+              setPage(1);
+            }}
+            className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+          >
+            Today
+          </button>
+        </div>
+
+        {filtered.length === 0 ? (
           <p className="rounded-xl border p-3 text-sm text-slate-400">
-            No records in this range.
+            {rows.length === 0
+              ? "No records in this range."
+              : "No records match your filter."}
           </p>
         ) : (
           <>
             {/* Phone: cards */}
             <ul className="space-y-2 md:hidden">
-              {rows.map((r) => (
+              {visible.map((r) => (
                 <li key={r.id} className="rounded-xl border p-3 text-sm">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -288,7 +352,7 @@ function ExportPanel() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {visible.map((r) => (
                     <tr key={r.id} className="border-t">
                       <td className="whitespace-nowrap p-2">{r.date}</td>
                       <td className="whitespace-nowrap p-2">
@@ -319,6 +383,28 @@ function ExportPanel() {
               </table>
             </div>
           </>
+        )}
+
+        {filtered.length > 0 && (
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <button
+              disabled={current === 1}
+              onClick={() => setPage(current - 1)}
+              className="rounded-xl border border-slate-300 px-4 py-3 font-semibold disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span className="text-center text-slate-500">
+              Page {current} of {pages} · {filtered.length} records
+            </span>
+            <button
+              disabled={current === pages}
+              onClick={() => setPage(current + 1)}
+              className="rounded-xl border border-slate-300 px-4 py-3 font-semibold disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
         )}
 
         <a
