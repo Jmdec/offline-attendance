@@ -19,6 +19,18 @@ export interface LocalRecord {
   late_minutes: number;
 }
 
+// Record na galing sa database ng Infinitech (/api/db-records)
+export interface RemoteRecord {
+  employee_id?: string | number | null;
+  employee_number?: string | null; // gamit ng /api/sync
+  employee_code?: string | null;
+  full_name?: string | null;
+  date: string;
+  time_in?: string | null;
+  time_out?: string | null;
+  late_minutes?: number | string | null;
+}
+
 interface DB extends DBSchema {
   employees: { key: string; value: LocalEmployee };
   records: { key: string; value: LocalRecord; indexes: { "by-date": string } };
@@ -105,6 +117,101 @@ export async function punch(emp: LocalEmployee): Promise<LocalRecord> {
   const rec = { ...existing, time_out: now.toISOString() };
   await d.put("records", rec);
   return rec;
+}
+
+// ---------- Merge from database (Export page) ----------
+// "2026-12-21" o "2026-12-20T16:00:00Z" -> local YYYY-MM-DD
+const toLocalDay = (v: string) => (v.length > 10 ? localDate(new Date(v)) : v);
+
+// Tumatanggap ng ISO, "YYYY-MM-DD HH:mm:ss", o "HH:mm:ss"
+const toISO = (date: string, v?: string | null) => {
+  if (!v) return null;
+  const full = /^\d{1,2}:\d{2}/.test(v)
+    ? `${date}T${v.padStart(v.indexOf(":") === 1 ? v.length + 1 : v.length, "0")}`
+    : v.replace(" ", "T");
+  const t = new Date(full);
+  return Number.isNaN(t.getTime()) ? null : t.toISOString();
+};
+
+// Pareho sa Laravel: "250057" -> "25-0057"
+const normCode = (v: string) => v.trim().replace(/^(\d{2})(\d{4})$/, "$1-$2");
+
+const lateFrom = (iso: string | null) => {
+  if (!iso) return 0;
+  const t = new Date(iso);
+  return Math.max(0, t.getHours() * 60 + t.getMinutes() - WORK_START_MINUTES);
+};
+
+// Isama ang records mula database. Hindi pinapatungan ang local na value,
+// pinupunan lang ang kulang (hal. walang time out).
+export async function mergeRemoteRecords(remote: RemoteRecord[]) {
+  const tx = (await db()).transaction(["employees", "records"], "readwrite");
+  const employees = await tx.objectStore("employees").getAll();
+  const store = tx.objectStore("records");
+  const all = await store.getAll();
+
+  const empByCode = new Map(
+    employees.map((e) => [normCode(e.employee_code), e]),
+  );
+  const recByKey = new Map(
+    all.map((r) => [`${normCode(r.employee_code)}_${r.date}`, r]),
+  );
+
+  let added = 0;
+  let updated = 0;
+
+  for (const item of remote) {
+    const code = normCode(
+      String(item.employee_number ?? item.employee_code ?? ""),
+    );
+    if (!code || !item.date) continue;
+
+    const date = toLocalDay(item.date);
+    const key = `${code}_${date}`;
+    const timeIn = toISO(date, item.time_in);
+    const timeOut = toISO(date, item.time_out);
+    // walang late_minutes sa database, kaya kinukuwenta mula sa time_in
+    const late = Number(item.late_minutes ?? lateFrom(timeIn)) || 0;
+    const existing = recByKey.get(key);
+
+    if (!existing) {
+      const emp = empByCode.get(code);
+      const employeeId = emp?.id ?? String(item.employee_id ?? code);
+      const rec: LocalRecord = {
+        id: `${employeeId}_${date}`,
+        employee_id: employeeId,
+        employee_code: code,
+        full_name: item.full_name ?? emp?.full_name ?? code,
+        date,
+        time_in: timeIn,
+        time_out: timeOut,
+        late_minutes: late,
+      };
+      await store.put(rec);
+      recByKey.set(key, rec);
+      added++;
+      continue;
+    }
+
+    const next: LocalRecord = {
+      ...existing,
+      time_in: existing.time_in ?? timeIn,
+      time_out: existing.time_out ?? timeOut,
+      late_minutes: existing.time_in ? existing.late_minutes : late,
+    };
+
+    if (
+      next.time_in !== existing.time_in ||
+      next.time_out !== existing.time_out
+    ) {
+      await store.put(next);
+      recByKey.set(key, next);
+      updated++;
+    }
+  }
+
+  await tx.done;
+  return { added, updated };
 }
 
 // ---------- Delete records (Export page) ----------
