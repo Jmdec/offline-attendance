@@ -7,10 +7,16 @@ import {
   Database,
   FileSpreadsheet,
   FileText,
+  Trash2,
   Upload,
 } from "lucide-react";
 import PinGate from "@/components/PinGate";
-import { localDate, type LocalRecord } from "@/lib/localDb";
+import {
+  localDate,
+  removeRecord,
+  removeRecords,
+  type LocalRecord,
+} from "@/lib/localDb";
 import {
   backupJSON,
   exportCSV,
@@ -45,6 +51,39 @@ function ExportPanel() {
       setMsg(e instanceof Error ? e.message : "Export failed.");
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const refreshRows = async () => setRows(await getRows(from, to));
+
+  // Burahin ang isang record (local lang, hindi ang nasa database ng Infinitech)
+  const deleteOne = async (r: LocalRecord) => {
+    if (!confirm(`Delete ${r.full_name} (${r.employee_code}) on ${r.date}?`))
+      return;
+    try {
+      await removeRecord(r.id);
+      setMsg("Record deleted.");
+      await refreshRows();
+    } catch {
+      setMsg("Failed to delete record.");
+    }
+  };
+
+  // Burahin lahat ng nasa napiling From–To
+  const deleteRange = async () => {
+    if (rows.length === 0) return;
+    if (
+      !confirm(
+        `Delete ALL ${rows.length} records from ${from} to ${to}?\n\nThis cannot be undone. Tip: tap Backup first.`,
+      )
+    )
+      return;
+    try {
+      const n = await removeRecords(from, to);
+      setMsg(`Deleted ${n} records.`);
+      await refreshRows();
+    } catch {
+      setMsg("Failed to delete records.");
     }
   };
 
@@ -131,6 +170,14 @@ function ExportPanel() {
               }}
             />
           </label>
+          <button
+            disabled={rows.length === 0}
+            onClick={deleteRange}
+            className="col-span-2 flex items-center justify-center gap-2 rounded-xl py-4 font-semibold transition active:scale-95 border border-red-200 bg-red-50 text-red-600 shadow-sm hover:bg-red-100 disabled:opacity-40"
+          >
+            <Trash2 className="h-5 w-5" /> Delete records in this range (
+            {rows.length})
+          </button>
         </div>
 
         {msg && <p className="text-sm text-green-700">{msg}</p>}
@@ -145,6 +192,7 @@ function ExportPanel() {
                 <th className="whitespace-nowrap p-3">In</th>
                 <th className="whitespace-nowrap p-3">Out</th>
                 <th className="whitespace-nowrap p-3">Late</th>
+                <th className="whitespace-nowrap p-3"></th>
               </tr>
             </thead>
             <tbody>
@@ -162,11 +210,20 @@ function ExportPanel() {
                   <td className="whitespace-nowrap p-3">
                     {r.late_minutes ? fmtMins(r.late_minutes) : ""}
                   </td>
+                  <td className="whitespace-nowrap p-3">
+                    <button
+                      onClick={() => deleteOne(r)}
+                      aria-label={`Delete ${r.full_name} ${r.date}`}
+                      className="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-600 transition hover:bg-red-100 active:scale-95"
+                    >
+                      <Trash2 className="h-4 w-4" /> Delete
+                    </button>
+                  </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-3 text-slate-400">
+                  <td colSpan={7} className="p-3 text-slate-400">
                     No records in this range.
                   </td>
                 </tr>

@@ -107,6 +107,25 @@ export async function punch(emp: LocalEmployee): Promise<LocalRecord> {
   return rec;
 }
 
+// ---------- Delete records (Export page) ----------
+// Burahin ang isang attendance record (local lang).
+export async function removeRecord(id: string) {
+  await (await db()).delete("records", id);
+}
+
+// Burahin lahat ng records mula `from` hanggang `to` (YYYY-MM-DD, kasama ang
+// dalawang dulo). Ibinabalik ang bilang ng nabura.
+export async function removeRecords(from: string, to: string) {
+  const [lo, hi] = from <= to ? [from, to] : [to, from];
+  const tx = (await db()).transaction("records", "readwrite");
+  const keys = await tx.store
+    .index("by-date")
+    .getAllKeys(IDBKeyRange.bound(lo, hi));
+
+  await Promise.all([...keys.map((k) => tx.store.delete(k)), tx.done]);
+  return keys.length;
+}
+
 // ---------- Enroll ----------
 export async function enroll(
   emp: Omit<LocalEmployee, "descriptors">,
