@@ -69,25 +69,32 @@ function Clock() {
 }
 
 // Kunin muna ang attendance ngayong araw mula database, para alam kung nag-time
-// in na sa ibang device. Kapag offline o pumalya, local data ang gagamitin.
-async function pullToday() {
-  if (!navigator.onLine) return;
+// in na sa ibang device. Ibinabalik ang status para makita sa screen.
+async function pullToday(code: string) {
+  if (!navigator.onLine) return "Offline: local data only.";
+  const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+  const today = localDate();
   try {
-    const today = localDate();
     const res = await fetch(`/api/db-records?from=${today}&to=${today}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) return;
+    if (!res.ok) return `Database error ${res.status} (${today}).`;
     const json = await res.json();
-    await mergeRemoteRecords(json?.data ?? []);
+    const data: Parameters<typeof mergeRemoteRecords>[0] = json?.data ?? [];
+    await mergeRemoteRecords(data);
+    const mine = data.find((r) => digits(r.employee_number) === digits(code));
+    return mine
+      ? `Database ${today}: your time in is ${mine.time_in ?? "blank"}.`
+      : `Database ${today}: ${data.length} records, none for ${code}.`;
   } catch {
-    // tuloy lang ang attendance kahit walang server
+    return `Cannot reach database (${today}).`;
   }
 }
 
 export default function AttendancePage() {
   const [step, setStep] = useState<Step>({ name: "start" });
+  const [dbStatus, setDbStatus] = useState("");
 
   const fail = (error: unknown) =>
     setStep({
@@ -102,7 +109,7 @@ export default function AttendancePage() {
     setStep({ name: "loading", text: "Recognizing face..." });
     try {
       const employee = await recognize(face.descriptor);
-      await pullToday();
+      setDbStatus(await pullToday(employee.employee_code));
       const action = await nextAction(employee.id);
       setStep({ name: "confirm", scan: { employee, action } });
     } catch (e) {
@@ -192,6 +199,7 @@ export default function AttendancePage() {
               <p className="text-sm text-slate-500">
                 {step.scan.employee.employee_code}
               </p>
+              <p className="mt-1 text-xs text-slate-400">{dbStatus}</p>
             </div>
             {step.scan.action === "done" ? (
               <p className="text-sm">Your attendance for today is complete.</p>
